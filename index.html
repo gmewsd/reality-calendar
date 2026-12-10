@@ -1,0 +1,2129 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>現實對照日曆 | 待辦事項 vs 現實執行評分</title>
+  <!-- 載入 Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 載入 Google Identity Services (用於 Google 雲端硬碟 OAuth 2.0 授權) -->
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <!-- 載入 Google Fonts (Inter & Noto Sans TC) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    /* ============================================================================
+       五種完整視覺主題變數定義：
+       1. 白色主題 (white)
+       2. 黑色主題 (black)
+       3. 深啡色專業主題 (brown)
+       4. 粉紅色主題 (pink)
+       5. 綠色主題 (green)
+       ============================================================================ */
+    :root, [data-theme="white"] {
+      --bg-app: #ffffff;
+      --bg-surface: #ffffff;
+      --bg-subtle: #f8fafc;
+      --bg-header: #ffffff;
+      --bg-todo-col: #ffffff;
+      --bg-reality-col: #fffbeb;
+      --bg-reality-header: #fef3c7;
+      --border-main: #e5e7eb;
+      --border-reality: #fde68a;
+      --text-main: #1f2937;
+      --text-muted: #6b7280;
+      --accent-primary: #2563eb;
+      --accent-primary-hover: #1d4ed8;
+      --accent-text: #ffffff;
+      --score-zero-gray: #9ca3af;
+    }
+
+    [data-theme="black"] {
+      --bg-app: #090d16;
+      --bg-surface: #111827;
+      --bg-subtle: #1f2937;
+      --bg-header: #0f172a;
+      --bg-todo-col: #111827;
+      --bg-reality-col: #241d0f;
+      --bg-reality-header: #382c12;
+      --border-main: #374151;
+      --border-reality: #78350f;
+      --text-main: #f3f4f6;
+      --text-muted: #9ca3af;
+      --accent-primary: #3b82f6;
+      --accent-primary-hover: #2563eb;
+      --accent-text: #ffffff;
+      --score-zero-gray: #9ca3af;
+    }
+
+    [data-theme="brown"] {
+      --bg-app: #1f1611;
+      --bg-surface: #2a1e17;
+      --bg-subtle: #36261d;
+      --bg-header: #251a14;
+      --bg-todo-col: #2a1e17;
+      --bg-reality-col: #3b2b18;
+      --bg-reality-header: #4e391f;
+      --border-main: #4c382c;
+      --border-reality: #8c5d28;
+      --text-main: #f5ebe0;
+      --text-muted: #cbb8a6;
+      --accent-primary: #c2824b;
+      --accent-primary-hover: #a86b37;
+      --accent-text: #ffffff;
+      --score-zero-gray: #a89888;
+    }
+
+    [data-theme="pink"] {
+      --bg-app: #fff8fb;
+      --bg-surface: #ffffff;
+      --bg-subtle: #fdf2f8;
+      --bg-header: #fff1f7;
+      --bg-todo-col: #ffffff;
+      --bg-reality-col: #fff1f2;
+      --bg-reality-header: #ffe4e6;
+      --border-main: #fbcfe8;
+      --border-reality: #fecdd3;
+      --text-main: #4a192c;
+      --text-muted: #9d4e73;
+      --accent-primary: #db2777;
+      --accent-primary-hover: #be185d;
+      --accent-text: #ffffff;
+      --score-zero-gray: #9ca3af;
+    }
+
+    [data-theme="green"] {
+      --bg-app: #f4fbf6;
+      --bg-surface: #ffffff;
+      --bg-subtle: #ecfdf5;
+      --bg-header: #eefcf2;
+      --bg-todo-col: #ffffff;
+      --bg-reality-col: #fefce8;
+      --bg-reality-header: #fef9c3;
+      --border-main: #bbf7d0;
+      --border-reality: #fde047;
+      --text-main: #143322;
+      --text-muted: #4b7c61;
+      --accent-primary: #16a34a;
+      --accent-primary-hover: #15803d;
+      --accent-text: #ffffff;
+      --score-zero-gray: #9ca3af;
+    }
+
+    body {
+      font-family: 'Inter', 'Noto Sans TC', sans-serif;
+      background-color: var(--bg-app);
+      color: var(--text-main);
+      overflow-x: hidden;
+    }
+
+    /* 自訂捲軸 */
+    ::-webkit-scrollbar {
+      width: 7px;
+      height: 7px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(156, 163, 175, 0.45);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(107, 114, 128, 0.7);
+    }
+
+    /* 時間網格背景線 (每小時 60px) */
+    .time-grid-bg {
+      background-color: var(--bg-todo-col);
+      background-size: 100% 60px;
+      background-image: linear-gradient(to bottom, var(--border-main) 1px, transparent 1px);
+    }
+    .reality-grid-bg {
+      background-color: var(--bg-reality-col);
+      background-size: 100% 60px;
+      background-image: linear-gradient(to bottom, var(--border-reality) 1px, transparent 1px);
+    }
+
+    /* 更新 7：月視圖 1px 極窄邊界與緊湊字體，確保手機窄螢幕下也能顯示至少 11 個半形字元 */
+    .month-cell-tight {
+      padding: 1px !important;
+    }
+    .month-todo-pill {
+      margin: 1px 0;
+      padding: 1px 1px;
+      font-size: 9px;
+      line-height: 1.18;
+      letter-spacing: -0.03em;
+      font-variant-numeric: tabular-nums;
+    }
+  </style>
+</head>
+<body class="h-screen flex flex-col select-none" data-theme="white">
+
+  <!-- 頂部導覽列 (Google Calendar 風格) -->
+  <header class="flex flex-wrap items-center justify-between px-2.5 sm:px-5 py-2 border-b z-30 gap-2" style="background-color: var(--bg-header); border-color: var(--border-main);">
+    <!-- 左側：Logo、今天、前後切換、目前日期與分數 -->
+    <div class="flex items-center gap-1.5 sm:gap-3">
+      <div class="flex items-center gap-2">
+        <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl text-white flex items-center justify-center shadow-sm font-bold" style="background-color: var(--accent-primary);">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+            <line x1="16" y1="2" x2="16" y2="6"></line>
+            <line x1="8" y1="2" x2="8" y2="6"></line>
+            <line x1="3" y1="10" x2="21" y2="10"></line>
+          </svg>
+        </div>
+        <span class="text-lg font-semibold tracking-tight hidden xl:inline">現實對照日曆</span>
+      </div>
+
+      <button id="btn-today" class="px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm font-medium border rounded-lg transition cursor-pointer hover:opacity-80" style="background-color: var(--bg-surface); border-color: var(--border-main); color: var(--text-main);">
+        今天
+      </button>
+
+      <div class="flex items-center">
+        <button id="btn-prev" class="p-1.5 sm:p-2 rounded-full transition cursor-pointer hover:opacity-75" style="color: var(--text-muted);" title="上一期間">
+          <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+        </button>
+        <button id="btn-next" class="p-1.5 sm:p-2 rounded-full transition cursor-pointer hover:opacity-75" style="color: var(--text-muted);" title="下一期間">
+          <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+        </button>
+      </div>
+
+      <!-- 目前日期與該日分數 (無待辦顯示淺灰色，有待辦顯示紅色) -->
+      <div class="flex items-center gap-1.5 sm:gap-2">
+        <h1 id="header-date-label" class="text-sm sm:text-xl font-medium whitespace-nowrap">2026年12月7日</h1>
+        <span id="header-day-score" class="font-bold text-sm sm:text-lg px-2 py-0.5 rounded-lg border whitespace-nowrap" title="當日整體執行評分">0分</span>
+      </div>
+    </div>
+
+    <!-- 右側：新增待辦、新增現實、快速主題切換、雲端與設定、說明、日/週/月視圖 -->
+    <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+      <!-- 新增待辦按鈕 -->
+      <button id="btn-add-todo" class="flex items-center gap-1 px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm font-medium rounded-full shadow-sm transition cursor-pointer hover:opacity-90" style="background-color: var(--accent-primary); color: var(--accent-text);">
+        <svg class="w-3.5 h-3.5 sm:w-4 sm:h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+        <span>新增待辦</span>
+      </button>
+
+      <!-- 新增現實按鈕 -->
+      <button id="btn-add-reality" class="flex items-center gap-1 px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm font-medium text-amber-950 bg-amber-300 hover:bg-amber-400 border border-amber-400 rounded-full shadow-sm transition cursor-pointer">
+        <svg class="w-3.5 h-3.5 sm:w-4 sm:h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+        <span>新增現實</span>
+      </button>
+
+      <!-- 頂部快速切換五種主題 -->
+      <select id="quick-theme-select" class="hidden md:block px-2 py-1.5 text-xs font-medium border rounded-lg cursor-pointer" style="background-color: var(--bg-subtle); border-color: var(--border-main); color: var(--text-main);" title="快速切換顏色主題">
+        <option value="white">⚪ 白色主題</option>
+        <option value="black">⚫ 黑色主題</option>
+        <option value="brown">🟤 深啡色專業</option>
+        <option value="pink">🌸 粉紅色主題</option>
+        <option value="green">🌿 綠色主題</option>
+      </select>
+
+      <!-- 雲端與設定按鈕 -->
+      <button id="btn-settings" class="flex items-center gap-1.5 px-2.5 py-1.5 text-xs sm:text-sm font-medium border rounded-lg transition cursor-pointer hover:opacity-85" style="background-color: var(--bg-subtle); border-color: var(--border-main); color: var(--text-main);" title="Google 雲端儲存、主題與預設版面設定">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z"/></svg>
+        <span class="hidden sm:inline">雲端與設定</span>
+        <span id="cloud-status-dot" class="w-2 h-2 rounded-full bg-gray-400" title="Google 雲端連線狀態"></span>
+      </button>
+
+      <!-- 評分規則與本機備份按鈕 -->
+      <button id="btn-rules" class="p-1.5 sm:p-2 rounded-full transition cursor-pointer hover:opacity-75" style="color: var(--text-muted);" title="評分規則與 JSON 匯出/匯入">
+        <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+      </button>
+
+      <!-- 日 / 週 / 月 視圖切換 -->
+      <div class="inline-flex rounded-lg border p-0.5" style="background-color: var(--bg-subtle); border-color: var(--border-main);">
+        <button data-view="day" class="view-tab px-2.5 sm:px-3 py-1 text-xs sm:text-sm font-medium rounded-md transition cursor-pointer">日</button>
+        <button data-view="week" class="view-tab px-2.5 sm:px-3 py-1 text-xs sm:text-sm font-medium rounded-md transition cursor-pointer">週</button>
+        <button data-view="month" class="view-tab px-2.5 sm:px-3 py-1 text-xs sm:text-sm font-medium rounded-md transition cursor-pointer">月</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 應用程式內提醒鬧鐘橫幅 -->
+  <div id="alarm-banner" class="hidden px-4 py-2.5 bg-red-600 text-white flex items-center justify-between gap-3 z-40 shadow-md">
+    <div class="flex items-center gap-2 text-xs sm:text-sm font-medium">
+      <span class="text-base animate-bounce">⏰</span>
+      <span id="alarm-banner-text">事項提醒</span>
+    </div>
+    <button id="btn-dismiss-alarm" class="px-3 py-1 text-xs font-semibold bg-white text-red-700 rounded-lg hover:bg-red-50 transition cursor-pointer shrink-0">
+      知道了
+    </button>
+  </div>
+
+  <!-- 主內容工作區 -->
+  <main id="calendar-container" class="flex-1 flex flex-col overflow-hidden relative" style="background-color: var(--bg-surface);">
+    <!-- 動態渲染日 / 週 / 月視圖 -->
+  </main>
+
+  <!-- ============================================================================
+       新增 / 編輯 事項 Modal (支援待辦/現實、自訂顏色、重複規則、提醒通知鬧鐘)
+       ============================================================================ -->
+  <div id="event-modal" class="fixed inset-0 bg-black/50 backdrop-blur-[1px] hidden items-center justify-center z-50 p-3 sm:p-4">
+    <div class="rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden border max-h-[92vh] flex flex-col" style="background-color: var(--bg-surface); border-color: var(--border-main);">
+      <div class="flex items-center justify-between px-5 py-3.5 border-b" style="background-color: var(--bg-subtle); border-color: var(--border-main);">
+        <h3 id="modal-title" class="text-base font-semibold">新增事項</h3>
+        <button id="modal-close" class="p-1.5 rounded-full hover:opacity-75 transition cursor-pointer" style="color: var(--text-muted);">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <form id="event-form" class="p-4 sm:p-5 space-y-3.5 overflow-y-auto">
+        <input type="hidden" id="event-id" />
+        <input type="hidden" id="event-occurrence-date" />
+
+        <!-- 類別選擇：待辦事項 vs 現實 -->
+        <div>
+          <label class="block text-xs font-medium mb-1.5" style="color: var(--text-muted);">紀錄類別</label>
+          <div class="grid grid-cols-2 gap-2">
+            <label class="cursor-pointer">
+              <input type="radio" name="event-type" value="todo" class="peer sr-only" checked />
+              <div class="text-center py-2 px-3 rounded-xl border text-xs sm:text-sm font-medium peer-checked:ring-2 peer-checked:ring-blue-500 transition" style="border-color: var(--border-main);">
+                📅 待辦事項 (原定計劃)
+              </div>
+            </label>
+            <label class="cursor-pointer">
+              <input type="radio" name="event-type" value="reality" class="peer sr-only" />
+              <div class="text-center py-2 px-3 rounded-xl border text-xs sm:text-sm font-medium peer-checked:ring-2 peer-checked:ring-amber-500 transition" style="border-color: var(--border-main);">
+                ⚡ 現實 (實際執行)
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <!-- 事項名稱 -->
+        <div>
+          <label for="event-name" class="block text-xs font-medium mb-1" style="color: var(--text-muted);">事項名稱 <span class="text-red-500">*</span></label>
+          <input type="text" id="event-name" required placeholder="例如：晨間閱讀、專案開發、健身重訓"
+            class="w-full px-3.5 py-2 text-sm border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
+            style="background-color: var(--bg-subtle); border-color: var(--border-main); color: var(--text-main);" />
+        </div>
+
+        <!-- 日期 -->
+        <div>
+          <label for="event-date" class="block text-xs font-medium mb-1" style="color: var(--text-muted);">開始日期 <span class="text-red-500">*</span></label>
+          <input type="date" id="event-date" required
+            class="w-full px-3.5 py-2 text-sm border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
+            style="background-color: var(--bg-subtle); border-color: var(--border-main); color: var(--text-main);" />
+        </div>
+
+        <!-- 開始與結束時間 -->
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="event-start" class="block text-xs font-medium mb-1" style="color: var(--text-muted);">開始時間 <span class="text-red-500">*</span></label>
+            <input type="time" id="event-start" required
+              class="w-full px-3 py-2 text-sm border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
+              style="background-color: var(--bg-subtle); border-color: var(--border-main); color: var(--text-main);" />
+          </div>
+          <div>
+            <label for="event-end" class="block text-xs font-medium mb-1" style="color: var(--text-muted);">結束時間 <span class="text-red-500">*</span></label>
+            <input type="time" id="event-end" required
+              class="w-full px-3 py-2 text-sm border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
+              style="background-color: var(--bg-subtle); border-color: var(--border-main); color: var(--text-main);" />
+          </div>
+        </div>
+
+        <!-- 更新 6a：事項自訂顏色 -->
+        <div>
+          <label class="block text-xs font-medium mb-1.5" style="color: var(--text-muted);">事項顏色</label>
+          <div class="flex items-center gap-2 flex-wrap">
+            <button type="button" data-color="#2563eb" class="color-swatch w-7 h-7 rounded-full bg-blue-600 ring-offset-2 transition cursor-pointer" title="寶石藍"></button>
+            <button type="button" data-color="#d97706" class="color-swatch w-7 h-7 rounded-full bg-amber-600 ring-offset-2 transition cursor-pointer" title="琥珀橘"></button>
+            <button type="button" data-color="#059669" class="color-swatch w-7 h-7 rounded-full bg-emerald-600 ring-offset-2 transition cursor-pointer" title="翡翠綠"></button>
+            <button type="button" data-color="#db2777" class="color-swatch w-7 h-7 rounded-full bg-pink-600 ring-offset-2 transition cursor-pointer" title="玫瑰粉"></button>
+            <button type="button" data-color="#7c3aed" class="color-swatch w-7 h-7 rounded-full bg-violet-600 ring-offset-2 transition cursor-pointer" title="紫羅蘭"></button>
+            <button type="button" data-color="#dc2626" class="color-swatch w-7 h-7 rounded-full bg-red-600 ring-offset-2 transition cursor-pointer" title="警示紅"></button>
+            <button type="button" data-color="#0d9488" class="color-swatch w-7 h-7 rounded-full bg-teal-600 ring-offset-2 transition cursor-pointer" title="湖水青"></button>
+            <label class="flex items-center gap-1 text-xs cursor-pointer ml-1" style="color: var(--text-muted);">
+              <span>自訂:</span>
+              <input type="color" id="event-color" value="#2563eb" class="w-7 h-7 rounded cursor-pointer border-0 bg-transparent" />
+            </label>
+          </div>
+        </div>
+
+        <!-- 更新 6b：事項重複設定 -->
+        <div class="p-3 rounded-xl border space-y-2" style="background-color: var(--bg-subtle); border-color: var(--border-main);">
+          <label for="event-repeat" class="block text-xs font-medium" style="color: var(--text-muted);">重複規則</label>
+          <select id="event-repeat" class="w-full px-3 py-2 text-sm border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
+            style="background-color: var(--bg-surface); border-color: var(--border-main); color: var(--text-main);">
+            <option value="none">不重複</option>
+            <option value="daily">每天</option>
+            <option value="weekly">每周</option>
+            <option value="monthly">每月</option>
+            <option value="yearly">每年</option>
+            <option value="custom">自訂重複的間距</option>
+          </select>
+
+          <!-- 自訂重複間距輸入區 -->
+          <div id="custom-repeat-box" class="hidden grid grid-cols-2 gap-2 pt-1">
+            <div>
+              <label for="event-repeat-interval" class="block text-[11px] mb-1" style="color: var(--text-muted);">每隔幾單位</label>
+              <input type="number" id="event-repeat-interval" min="1" max="365" value="2"
+                class="w-full px-3 py-1.5 text-sm border rounded-lg"
+                style="background-color: var(--bg-surface); border-color: var(--border-main); color: var(--text-main);" />
+            </div>
+            <div>
+              <label for="event-repeat-unit" class="block text-[11px] mb-1" style="color: var(--text-muted);">間距單位</label>
+              <select id="event-repeat-unit" class="w-full px-3 py-1.5 text-sm border rounded-lg"
+                style="background-color: var(--bg-surface); border-color: var(--border-main); color: var(--text-main);">
+                <option value="days">天</option>
+                <option value="weeks">周</option>
+                <option value="months">月</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- 編輯重複事項時的範圍選擇 (修改單次或整個系列) -->
+          <div id="repeat-edit-scope-box" class="hidden pt-1 border-t" style="border-color: var(--border-main);">
+            <label class="block text-[11px] font-medium mb-1" style="color: var(--text-muted);">此為重複事項，請選擇套用範圍：</label>
+            <div class="flex gap-3 text-xs">
+              <label class="flex items-center gap-1 cursor-pointer">
+                <input type="radio" name="edit-scope" value="series" checked />
+                <span>整個重複系列</span>
+              </label>
+              <label class="flex items-center gap-1 cursor-pointer">
+                <input type="radio" name="edit-scope" value="single" />
+                <span>僅此單次日期</span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- 更新 6c：提醒通知鬧鐘 -->
+        <div class="p-3 rounded-xl border space-y-2" style="background-color: var(--bg-subtle); border-color: var(--border-main);">
+          <div class="flex items-center justify-between gap-2">
+            <label for="event-reminder-enabled" class="text-xs font-medium flex items-center gap-1.5 cursor-pointer">
+              <input type="checkbox" id="event-reminder-enabled" class="rounded text-blue-600 focus:ring-blue-500" />
+              <span>🔔 啟用提醒通知鬧鐘</span>
+            </label>
+            <select id="event-reminder-lead" class="px-2.5 py-1 text-xs border rounded-lg"
+              style="background-color: var(--bg-surface); border-color: var(--border-main); color: var(--text-main);">
+              <option value="0">準時 (開始時間)</option>
+              <option value="5" selected>提前 5 分鐘</option>
+              <option value="10">提前 10 分鐘</option>
+              <option value="15">提前 15 分鐘</option>
+              <option value="30">提前 30 分鐘</option>
+              <option value="60">提前 1 小時</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- 錯誤訊息區 -->
+        <div id="form-error" class="hidden text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2"></div>
+
+        <!-- 按鈕列 -->
+        <div class="flex items-center justify-between pt-2 border-t" style="border-color: var(--border-main);">
+          <div class="flex items-center gap-1">
+            <button type="button" id="btn-delete-event" class="hidden px-3 py-2 text-xs sm:text-sm font-medium text-red-600 hover:bg-red-50 rounded-xl transition cursor-pointer">
+              刪除系列
+            </button>
+            <button type="button" id="btn-skip-occurrence" class="hidden px-3 py-2 text-xs sm:text-sm font-medium text-amber-600 hover:bg-amber-50 rounded-xl transition cursor-pointer">
+              僅刪除此日
+            </button>
+          </div>
+          <div class="flex items-center gap-2 ml-auto">
+            <button type="button" id="btn-cancel-modal" class="px-3.5 py-2 text-xs sm:text-sm font-medium rounded-xl transition cursor-pointer" style="color: var(--text-muted);">
+              取消
+            </button>
+            <button type="submit" class="px-5 py-2 text-xs sm:text-sm font-medium rounded-xl shadow-sm transition cursor-pointer" style="background-color: var(--accent-primary); color: var(--accent-text);">
+              儲存事項
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ============================================================================
+       Google 雲端儲存與個人化設定 Modal (更新 1, 2, 4)
+       ============================================================================ -->
+  <div id="settings-modal" class="fixed inset-0 bg-black/50 backdrop-blur-[1px] hidden items-center justify-center z-50 p-3 sm:p-4">
+    <div class="rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden border max-h-[92vh] flex flex-col" style="background-color: var(--bg-surface); border-color: var(--border-main);">
+      <div class="flex items-center justify-between px-5 py-3.5 border-b" style="background-color: var(--bg-subtle); border-color: var(--border-main);">
+        <h3 class="text-base font-semibold">Google 雲端儲存與個人化設定</h3>
+        <button id="settings-close" class="p-1.5 rounded-full hover:opacity-75 transition cursor-pointer" style="color: var(--text-muted);">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="p-4 sm:p-5 space-y-5 overflow-y-auto text-sm">
+        <!-- 更新 4：五種顏色風格主題 -->
+        <div>
+          <label class="block text-xs font-semibold mb-2" style="color: var(--text-muted);">1. 顏色風格主題 (五種主題)</label>
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            <button type="button" data-theme-choice="white" class="theme-choice-btn px-3 py-2 rounded-xl border text-left text-xs font-medium flex items-center gap-2 cursor-pointer transition" style="border-color: var(--border-main);">
+              <span class="w-4 h-4 rounded-full bg-white border border-gray-400 shrink-0"></span>
+              <span>白色主題</span>
+            </button>
+            <button type="button" data-theme-choice="black" class="theme-choice-btn px-3 py-2 rounded-xl border text-left text-xs font-medium flex items-center gap-2 cursor-pointer transition" style="border-color: var(--border-main);">
+              <span class="w-4 h-4 rounded-full bg-gray-900 border border-gray-500 shrink-0"></span>
+              <span>黑色主題</span>
+            </button>
+            <button type="button" data-theme-choice="brown" class="theme-choice-btn px-3 py-2 rounded-xl border text-left text-xs font-medium flex items-center gap-2 cursor-pointer transition" style="border-color: var(--border-main);">
+              <span class="w-4 h-4 rounded-full bg-amber-900 border border-amber-700 shrink-0"></span>
+              <span>深啡色專業主題</span>
+            </button>
+            <button type="button" data-theme-choice="pink" class="theme-choice-btn px-3 py-2 rounded-xl border text-left text-xs font-medium flex items-center gap-2 cursor-pointer transition" style="border-color: var(--border-main);">
+              <span class="w-4 h-4 rounded-full bg-pink-500 border border-pink-300 shrink-0"></span>
+              <span>粉紅色主題</span>
+            </button>
+            <button type="button" data-theme-choice="green" class="theme-choice-btn px-3 py-2 rounded-xl border text-left text-xs font-medium flex items-center gap-2 cursor-pointer transition" style="border-color: var(--border-main);">
+              <span class="w-4 h-4 rounded-full bg-green-600 border border-green-400 shrink-0"></span>
+              <span>綠色主題</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 更新 2：自訂打開時顯示的版面 -->
+        <div>
+          <label for="pref-startup-view" class="block text-xs font-semibold mb-1.5" style="color: var(--text-muted);">2. 打開應用程式時的預設顯示版面</label>
+          <select id="pref-startup-view" class="w-full px-3.5 py-2 text-sm border rounded-xl"
+            style="background-color: var(--bg-subtle); border-color: var(--border-main); color: var(--text-main);">
+            <option value="day">日視圖 (三欄：時間軸 / 待辦事項 / 現實)</option>
+            <option value="week">週視圖 (一週總覽與每日分數)</option>
+            <option value="month">月視圖 (整月總覽與純數字分數)</option>
+          </select>
+        </div>
+
+        <!-- 更新 1：串接 Google 雲端儲存 (Google Drive) -->
+        <div class="p-4 rounded-xl border space-y-3" style="background-color: var(--bg-subtle); border-color: var(--border-main);">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-semibold text-sm">3. Google 雲端儲存同步 (Google Drive)</span>
+            <span id="gdrive-status-badge" class="text-xs px-2 py-0.5 rounded-full bg-gray-200 text-gray-700 font-medium">未連線</span>
+          </div>
+          <p class="text-xs leading-relaxed" style="color: var(--text-muted);">
+            輸入 Google Cloud OAuth 2.0 Client ID（需啟用 Google Drive API），登入後即可將所有事項與主題偏好備份至您的 Google Drive 專屬檔案（<code class="px-1 rounded bg-black/10">reality_calendar_backup.json</code>）。本機 <code>localStorage</code> 亦會持續離線自動儲存。
+          </p>
+          <div>
+            <label for="gdrive-client-id" class="block text-xs font-medium mb-1" style="color: var(--text-muted);">Google OAuth Client ID</label>
+            <input type="text" id="gdrive-client-id" placeholder="例如：123456789-xxxx.apps.googleusercontent.com"
+              class="w-full px-3 py-1.5 text-xs border rounded-lg"
+              style="background-color: var(--bg-surface); border-color: var(--border-main); color: var(--text-main);" />
+          </div>
+          <div id="gdrive-last-sync" class="text-[11px]" style="color: var(--text-muted);">上次雲端同步：尚未同步</div>
+          <div class="flex flex-wrap gap-2 pt-1">
+            <button type="button" id="btn-gdrive-connect" class="px-3 py-1.5 text-xs font-medium rounded-lg bg-blue-600 hover:bg-blue-700 text-white transition cursor-pointer">
+              連結 Google 帳號
+            </button>
+            <button type="button" id="btn-gdrive-upload" class="px-3 py-1.5 text-xs font-medium rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition cursor-pointer">
+              上傳備份至 Google Drive
+            </button>
+            <button type="button" id="btn-gdrive-download" class="px-3 py-1.5 text-xs font-medium rounded-lg bg-amber-600 hover:bg-amber-700 text-white transition cursor-pointer">
+              從 Google Drive 還原
+            </button>
+            <button type="button" id="btn-request-notify" class="px-3 py-1.5 text-xs font-medium rounded-lg border transition cursor-pointer" style="border-color: var(--border-main);">
+              授權系統提醒通知
+            </button>
+          </div>
+          <div id="gdrive-msg" class="hidden text-xs p-2.5 rounded-lg border"></div>
+        </div>
+      </div>
+
+      <div class="px-5 py-3 border-t flex justify-end gap-2" style="background-color: var(--bg-subtle); border-color: var(--border-main);">
+        <button type="button" id="btn-save-settings" class="px-5 py-2 text-sm font-medium rounded-xl transition cursor-pointer" style="background-color: var(--accent-primary); color: var(--accent-text);">
+          儲存設定
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================================================
+       評分規則說明、單項得分明細 & 本機 JSON 匯出匯入 Modal
+       ============================================================================ -->
+  <div id="info-modal" class="fixed inset-0 bg-black/50 backdrop-blur-[1px] hidden items-center justify-center z-50 p-3 sm:p-4">
+    <div class="rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden border" style="background-color: var(--bg-surface); border-color: var(--border-main);">
+      <div class="flex items-center justify-between px-5 py-3.5 border-b" style="background-color: var(--bg-subtle); border-color: var(--border-main);">
+        <h3 id="info-modal-title" class="text-base font-semibold">評分計算規則與本機備份</h3>
+        <button id="info-modal-close" class="p-1.5 rounded-full hover:opacity-75 transition cursor-pointer" style="color: var(--text-muted);">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div id="info-modal-body" class="p-5 text-sm space-y-3 max-h-[70vh] overflow-y-auto">
+      </div>
+      <div class="px-5 py-3 border-t flex flex-wrap items-center justify-between gap-2" style="background-color: var(--bg-subtle); border-color: var(--border-main);">
+        <div class="flex items-center gap-2 flex-wrap">
+          <button id="btn-export-json" class="px-2.5 py-1 text-xs font-medium border rounded-lg cursor-pointer hover:opacity-80" style="border-color: var(--border-main);">匯出 JSON</button>
+          <label class="px-2.5 py-1 text-xs font-medium border rounded-lg cursor-pointer hover:opacity-80" style="border-color: var(--border-main);">
+            匯入 JSON
+            <input type="file" id="input-import-json" accept=".json" class="hidden" />
+          </label>
+          <button id="btn-reset-demo" class="text-xs text-blue-500 hover:underline font-medium cursor-pointer">載入示範資料</button>
+        </div>
+        <button id="info-modal-ok" class="px-4 py-1.5 text-sm font-medium rounded-xl transition cursor-pointer" style="background-color: var(--accent-primary); color: var(--accent-text);">我知道了</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * 儲存鍵值與常數定義
+     * ============================================================================
+     */
+    const STORAGE_KEY = 'reality_compare_calendar_v2';
+    const PREFS_KEY = 'reality_compare_calendar_prefs_v2';
+    const GDRIVE_FILE_NAME = 'reality_calendar_backup.json';
+    const GDRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+    const WEEKDAYS_ZH = ['日', '一', '二', '三', '四', '五', '六'];
+
+    // 使用者偏好設定 (更新 1, 2, 4)
+    let prefs = {
+      startupView: 'day',
+      theme: 'white',
+      googleClientId: '',
+      lastCloudSync: ''
+    };
+
+    // Google Drive 授權狀態
+    let gdriveToken = null;
+    let gdriveTokenClient = null;
+    const triggeredAlarms = new Set();
+
+    // 應用程式狀態
+    let state = {
+      currentDate: new Date(),
+      view: 'day',
+      events: []
+    };
+
+    /**
+     * ============================================================================
+     * 日期與時間工具函式
+     * ============================================================================
+     */
+    function formatDateStr(date) {
+      const y = date.getFullYear();
+      const m = String(date.getMonth() + 1).padStart(2, '0');
+      const d = String(date.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function parseDateStr(dateStr) {
+      const [y, m, d] = dateStr.split('-').map(Number);
+      return new Date(y, m - 1, d);
+    }
+
+    function timeToMinutes(timeStr) {
+      const [h, m] = timeStr.split(':').map(Number);
+      return h * 60 + m;
+    }
+
+    function generateId() {
+      return 'evt_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    /**
+     * ============================================================================
+     * 偏好設定與本機資料讀寫
+     * ============================================================================
+     */
+    function loadPrefs() {
+      try {
+        const raw = localStorage.getItem(PREFS_KEY);
+        if (raw) {
+          prefs = { ...prefs, ...JSON.parse(raw) };
+        }
+      } catch (e) {
+        console.error('讀取偏好設定失敗:', e);
+      }
+      applyTheme(prefs.theme);
+      state.view = ['day', 'week', 'month'].includes(prefs.startupView) ? prefs.startupView : 'day';
+    }
+
+    function savePrefs() {
+      try {
+        localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+      } catch (e) {
+        console.error('儲存偏好設定失敗:', e);
+      }
+    }
+
+    function applyTheme(themeName) {
+      const validThemes = ['white', 'black', 'brown', 'pink', 'green'];
+      const chosen = validThemes.includes(themeName) ? themeName : 'white';
+      prefs.theme = chosen;
+      document.body.setAttribute('data-theme', chosen);
+      const quickSelect = document.getElementById('quick-theme-select');
+      if (quickSelect) quickSelect.value = chosen;
+    }
+
+    function saveEvents() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state.events));
+      } catch (e) {
+        console.error('儲存事項失敗:', e);
+      }
+    }
+
+    function loadEvents() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          state.events = JSON.parse(raw);
+          return;
+        }
+      } catch (e) {
+        console.error('讀取事項失敗:', e);
+      }
+      seedDemoData();
+    }
+
+    function seedDemoData() {
+      const todayStr = formatDateStr(new Date());
+      state.events = [
+        {
+          id: generateId(), type: 'todo', title: '晨間閱讀與規劃', date: todayStr,
+          startTime: '08:00', endTime: '09:00', color: '#2563eb',
+          repeat: 'none', repeatInterval: 1, repeatUnit: 'days', excludedDates: [],
+          reminder: { enabled: false, leadMinutes: 5 }
+        },
+        {
+          id: generateId(), type: 'reality', title: '晨間閱讀與規劃', date: todayStr,
+          startTime: '08:00', endTime: '09:00', color: '#d97706',
+          repeat: 'none', repeatInterval: 1, repeatUnit: 'days', excludedDates: [],
+          reminder: { enabled: false, leadMinutes: 5 }
+        },
+        {
+          id: generateId(), type: 'todo', title: '核心專案開發', date: todayStr,
+          startTime: '09:30', endTime: '11:30', color: '#059669',
+          repeat: 'none', repeatInterval: 1, repeatUnit: 'days', excludedDates: [],
+          reminder: { enabled: false, leadMinutes: 10 }
+        },
+        {
+          id: generateId(), type: 'reality', title: '核心專案開發', date: todayStr,
+          startTime: '09:30', endTime: '12:00', color: '#d97706',
+          repeat: 'none', repeatInterval: 1, repeatUnit: 'days', excludedDates: [],
+          reminder: { enabled: false, leadMinutes: 5 }
+        },
+        {
+          id: generateId(), type: 'todo', title: '英文聽力訓練', date: todayStr,
+          startTime: '13:00', endTime: '13:45', color: '#7c3aed',
+          repeat: 'none', repeatInterval: 1, repeatUnit: 'days', excludedDates: [],
+          reminder: { enabled: false, leadMinutes: 5 }
+        },
+        {
+          id: generateId(), type: 'reality', title: '處理臨時客戶會議', date: todayStr,
+          startTime: '13:00', endTime: '14:00', color: '#dc2626',
+          repeat: 'none', repeatInterval: 1, repeatUnit: 'days', excludedDates: [],
+          reminder: { enabled: false, leadMinutes: 5 }
+        },
+        {
+          id: generateId(), type: 'todo', title: '傍晚有氧慢跑', date: todayStr,
+          startTime: '17:30', endTime: '18:30', color: '#db2777',
+          repeat: 'none', repeatInterval: 1, repeatUnit: 'days', excludedDates: [],
+          reminder: { enabled: false, leadMinutes: 15 }
+        },
+        {
+          id: generateId(), type: 'reality', title: '傍晚有氧慢跑', date: todayStr,
+          startTime: '18:00', endTime: '19:00', color: '#d97706',
+          repeat: 'none', repeatInterval: 1, repeatUnit: 'days', excludedDates: [],
+          reminder: { enabled: false, leadMinutes: 5 }
+        }
+      ];
+      saveEvents();
+    }
+
+    /**
+     * ============================================================================
+     * 重複規則展開器 (更新 6：支援不重複、每天、每周、每月、每年、自訂重複間距)
+     * ============================================================================
+     */
+    function doesEventOccurOnDate(evt, targetDateStr) {
+      if (Array.isArray(evt.excludedDates) && evt.excludedDates.includes(targetDateStr)) {
+        return false;
+      }
+
+      const start = parseDateStr(evt.date);
+      const target = parseDateStr(targetDateStr);
+      if (target < start) return false;
+
+      const repeatType = evt.repeat || 'none';
+      if (repeatType === 'none') {
+        return evt.date === targetDateStr;
+      }
+
+      const diffDays = Math.round((target - start) / (1000 * 60 * 60 * 24));
+
+      if (repeatType === 'daily') {
+        return diffDays >= 0;
+      }
+      if (repeatType === 'weekly') {
+        return diffDays >= 0 && diffDays % 7 === 0;
+      }
+      if (repeatType === 'monthly') {
+        if (target.getDate() !== start.getDate()) return false;
+        const monthsDiff = (target.getFullYear() - start.getFullYear()) * 12 + (target.getMonth() - start.getMonth());
+        return monthsDiff >= 0;
+      }
+      if (repeatType === 'yearly') {
+        if (target.getMonth() !== start.getMonth() || target.getDate() !== start.getDate()) return false;
+        return target.getFullYear() >= start.getFullYear();
+      }
+      if (repeatType === 'custom') {
+        const interval = Math.max(1, Number(evt.repeatInterval) || 1);
+        const unit = evt.repeatUnit || 'days';
+        if (unit === 'days') {
+          return diffDays % interval === 0;
+        }
+        if (unit === 'weeks') {
+          return diffDays % (interval * 7) === 0;
+        }
+        if (unit === 'months') {
+          if (target.getDate() !== start.getDate()) return false;
+          const monthsDiff = (target.getFullYear() - start.getFullYear()) * 12 + (target.getMonth() - start.getMonth());
+          return monthsDiff >= 0 && monthsDiff % interval === 0;
+        }
+      }
+      return evt.date === targetDateStr;
+    }
+
+    function getEventsForDate(dateStr, typeFilter = null) {
+      return state.events
+        .filter(e => (!typeFilter || e.type === typeFilter) && doesEventOccurOnDate(e, dateStr))
+        .map(e => ({
+          ...e,
+          occurrenceDate: dateStr,
+          sourceEvent: e
+        }));
+    }
+
+    /**
+     * ============================================================================
+     * 核心評分演算法：
+     * - 名稱一樣：50% (5分)
+     * - 開始時間一樣：10% (1分)
+     * - 結束時間一樣：10% (1分)
+     * - 整體時長一樣：30% (3分)
+     * - 每日分數：所有待辦分數相加取平均並向下取整 (Math.floor)
+     * - 無待辦或無現實：0 分；且回傳 hasTodos 供淺灰色/紅色顯示判斷
+     * ============================================================================
+     */
+    function calculateDayScore(dateStr) {
+      const dayTodos = getEventsForDate(dateStr, 'todo');
+      const dayRealities = getEventsForDate(dateStr, 'reality');
+      const hasTodos = dayTodos.length > 0;
+
+      if (dayTodos.length === 0 || dayRealities.length === 0) {
+        return {
+          dailyScore: 0,
+          hasTodos,
+          itemResults: dayTodos.map(todo => ({
+            todo,
+            score: 0,
+            matchedReality: null,
+            breakdown: { name: 0, start: 0, end: 0, duration: 0 },
+            reason: dayRealities.length === 0 ? '當日尚未輸入任何「現實」紀錄' : '未找到同名現實事項'
+          }))
+        };
+      }
+
+      let totalScore = 0;
+      const itemResults = dayTodos.map(todo => {
+        const todoName = todo.title.trim();
+        const todoStart = timeToMinutes(todo.startTime);
+        const todoEnd = timeToMinutes(todo.endTime);
+        const todoDuration = Math.max(0, todoEnd - todoStart);
+
+        const sameNameRealities = dayRealities.filter(r => r.title.trim() === todoName);
+        if (sameNameRealities.length === 0) {
+          return {
+            todo,
+            score: 0,
+            matchedReality: null,
+            breakdown: { name: 0, start: 0, end: 0, duration: 0 },
+            reason: '「現實」中沒有名稱相同的事項'
+          };
+        }
+
+        let bestScore = -1;
+        let bestMatch = null;
+        let bestBreakdown = null;
+
+        sameNameRealities.forEach(reality => {
+          const rStart = timeToMinutes(reality.startTime);
+          const rEnd = timeToMinutes(reality.endTime);
+          const rDuration = Math.max(0, rEnd - rStart);
+
+          const namePts = 5;
+          const startPts = (todoStart === rStart) ? 1 : 0;
+          const endPts = (todoEnd === rEnd) ? 1 : 0;
+          const durationPts = (todoDuration === rDuration) ? 3 : 0;
+          const sum = namePts + startPts + endPts + durationPts;
+
+          if (sum > bestScore) {
+            bestScore = sum;
+            bestMatch = reality;
+            bestBreakdown = { name: namePts, start: startPts, end: endPts, duration: durationPts };
+          }
+        });
+
+        totalScore += bestScore;
+        return {
+          todo,
+          score: bestScore,
+          matchedReality: bestMatch,
+          breakdown: bestBreakdown,
+          reason: '已匹配同名現實事項'
+        };
+      });
+
+      const dailyScore = Math.floor(totalScore / dayTodos.length);
+      return { dailyScore, hasTodos, itemResults };
+    }
+
+    /**
+     * ============================================================================
+     * 提醒通知鬧鐘排程檢查器 (每 15 秒檢查一次 + Web Audio 提示音)
+     * ============================================================================
+     */
+    function playAlarmChime() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const notes = [523.25, 659.25, 783.99];
+        notes.forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.value = freq;
+          gain.gain.setValueAtTime(0.08, ctx.currentTime + idx * 0.14);
+          gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + idx * 0.14 + 0.35);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(ctx.currentTime + idx * 0.14);
+          osc.stop(ctx.currentTime + idx * 0.14 + 0.36);
+        });
+      } catch (e) {
+        // 忽略瀏覽器未互動前的音效限制
+      }
+    }
+
+    function checkReminders() {
+      const now = new Date();
+      const todayStr = formatDateStr(now);
+      const currentMinutes = now.getHours() * 60 + now.getMinutes();
+
+      const todaysEvents = getEventsForDate(todayStr);
+      todaysEvents.forEach(evt => {
+        if (!evt.reminder || !evt.reminder.enabled) return;
+        const startMin = timeToMinutes(evt.startTime);
+        const lead = Number(evt.reminder.leadMinutes) || 0;
+        const triggerMin = startMin - lead;
+
+        if (currentMinutes === triggerMin) {
+          const alarmKey = `${evt.id}_${todayStr}_${triggerMin}`;
+          if (triggeredAlarms.has(alarmKey)) return;
+          triggeredAlarms.add(alarmKey);
+
+          const typeLabel = evt.type === 'todo' ? '待辦事項' : '現實紀錄';
+          const leadText = lead === 0 ? '現在開始' : `將於 ${lead} 分鐘後開始`;
+          const msg = `【${typeLabel}提醒】${evt.title} (${evt.startTime} - ${evt.endTime}) ${leadText}！`;
+
+          const banner = document.getElementById('alarm-banner');
+          document.getElementById('alarm-banner-text').textContent = msg;
+          banner.classList.remove('hidden');
+          playAlarmChime();
+
+          if ('Notification' in window && Notification.permission === 'granted') {
+            new Notification('現實對照日曆提醒', { body: msg });
+          }
+        }
+      });
+    }
+
+    /**
+     * ============================================================================
+     * Google 雲端儲存 (Google Drive API) 串接模組 (更新 1)
+     * ============================================================================
+     */
+    function showCloudMessage(text, isError = false) {
+      const msgEl = document.getElementById('gdrive-msg');
+      msgEl.textContent = text;
+      msgEl.className = `text-xs p-2.5 rounded-lg border ${
+        isError
+          ? 'bg-red-50 text-red-700 border-red-200'
+          : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+      }`;
+      msgEl.classList.remove('hidden');
+    }
+
+    function updateCloudStatusUI(connected) {
+      const dot = document.getElementById('cloud-status-dot');
+      const badge = document.getElementById('gdrive-status-badge');
+      const syncEl = document.getElementById('gdrive-last-sync');
+      if (connected) {
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+        badge.textContent = '已連結 Google';
+        badge.className = 'text-xs px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-medium';
+      } else {
+        dot.className = 'w-2 h-2 rounded-full bg-gray-400';
+        badge.textContent = '未連線';
+        badge.className = 'text-xs px-2 py-0.5 rounded-full bg-gray-200 text-gray-700 font-medium';
+      }
+      if (syncEl) {
+        syncEl.textContent = `上次雲端同步：${prefs.lastCloudSync || '尚未同步'}`;
+      }
+    }
+
+    function connectGoogleDrive(callbackAfterAuth = null) {
+      const clientIdInput = document.getElementById('gdrive-client-id').value.trim();
+      if (!clientIdInput) {
+        showCloudMessage('請先輸入您的 Google OAuth Client ID 再進行連結。', true);
+        return;
+      }
+      prefs.googleClientId = clientIdInput;
+      savePrefs();
+
+      if (typeof google === 'undefined' || !google.accounts || !google.accounts.oauth2) {
+        showCloudMessage('Google 登入元件尚未載入完成（請確認網路連線或以一般瀏覽器開啟），目前仍可正常使用本機儲存。', true);
+        return;
+      }
+
+      try {
+        gdriveTokenClient = google.accounts.oauth2.initTokenClient({
+          client_id: clientIdInput,
+          scope: GDRIVE_SCOPE,
+          callback: (tokenResponse) => {
+            if (tokenResponse && tokenResponse.access_token) {
+              gdriveToken = tokenResponse.access_token;
+              updateCloudStatusUI(true);
+              showCloudMessage('已成功連結 Google 帳號！您現在可以上傳備份或從 Google Drive 還原資料。', false);
+              if (typeof callbackAfterAuth === 'function') callbackAfterAuth();
+            } else {
+              showCloudMessage('未能取得 Google 存取權杖，請再試一次。', true);
+            }
+          }
+        });
+        gdriveTokenClient.requestAccessToken({ prompt: 'consent' });
+      } catch (err) {
+        showCloudMessage('啟動 Google 授權失敗：' + err.message, true);
+      }
+    }
+
+    async function findBackupFileInDrive() {
+      const query = encodeURIComponent(`name='${GDRIVE_FILE_NAME}' and trashed=false`);
+      const res = await fetch(`https://www.googleapis.com/drive/v3/files?q=${query}&fields=files(id,name,modifiedTime)`, {
+        headers: { Authorization: `Bearer ${gdriveToken}` }
+      });
+      if (!res.ok) throw new Error('查詢雲端檔案失敗 (' + res.status + ')');
+      const data = await res.json();
+      return data.files && data.files.length > 0 ? data.files[0] : null;
+    }
+
+    async function uploadBackupToDrive() {
+      if (!gdriveToken) {
+        connectGoogleDrive(() => uploadBackupToDrive());
+        return;
+      }
+      try {
+        showCloudMessage('正在上傳資料至 Google 雲端硬碟...', false);
+        const payload = JSON.stringify({
+          app: 'reality_compare_calendar',
+          exportedAt: new Date().toISOString(),
+          prefs: { startupView: prefs.startupView, theme: prefs.theme },
+          events: state.events
+        }, null, 2);
+
+        const existingFile = await findBackupFileInDrive();
+        const metadata = { name: GDRIVE_FILE_NAME, mimeType: 'application/json' };
+        const boundary = '-------reality_cal_boundary_' + Date.now();
+        const multipartBody =
+          `--${boundary}\r\n` +
+          `Content-Type: application/json; charset=UTF-8\r\n\r\n` +
+          `${JSON.stringify(metadata)}\r\n` +
+          `--${boundary}\r\n` +
+          `Content-Type: application/json\r\n\r\n` +
+          `${payload}\r\n` +
+          `--${boundary}--`;
+
+        const url = existingFile
+          ? `https://www.googleapis.com/upload/drive/v3/files/${existingFile.id}?uploadType=multipart`
+          : `https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart`;
+        const method = existingFile ? 'PATCH' : 'POST';
+
+        const uploadRes = await fetch(url, {
+          method,
+          headers: {
+            Authorization: `Bearer ${gdriveToken}`,
+            'Content-Type': `multipart/related; boundary=${boundary}`
+          },
+          body: multipartBody
+        });
+
+        if (!uploadRes.ok) throw new Error('上傳失敗 (' + uploadRes.status + ')');
+        prefs.lastCloudSync = new Date().toLocaleString('zh-TW');
+        savePrefs();
+        updateCloudStatusUI(true);
+        showCloudMessage(`已成功備份 ${state.events.length} 筆事項至 Google 雲端硬碟！`, false);
+      } catch (err) {
+        showCloudMessage('雲端上傳發生錯誤：' + err.message, true);
+      }
+    }
+
+    async function downloadBackupFromDrive() {
+      if (!gdriveToken) {
+        connectGoogleDrive(() => downloadBackupFromDrive());
+        return;
+      }
+      try {
+        showCloudMessage('正在從 Google 雲端硬碟讀取備份...', false);
+        const existingFile = await findBackupFileInDrive();
+        if (!existingFile) {
+          showCloudMessage('在您的 Google 雲端硬碟中找不到備份檔案，請先執行一次「上傳備份」。', true);
+          return;
+        }
+
+        const fileRes = await fetch(`https://www.googleapis.com/drive/v3/files/${existingFile.id}?alt=media`, {
+          headers: { Authorization: `Bearer ${gdriveToken}` }
+        });
+        if (!fileRes.ok) throw new Error('下載備份失敗 (' + fileRes.status + ')');
+
+        const parsed = await fileRes.json();
+        if (parsed && Array.isArray(parsed.events)) {
+          state.events = parsed.events;
+          saveEvents();
+          if (parsed.prefs) {
+            if (parsed.prefs.theme) applyTheme(parsed.prefs.theme);
+            if (parsed.prefs.startupView) prefs.startupView = parsed.prefs.startupView;
+          }
+          prefs.lastCloudSync = new Date().toLocaleString('zh-TW');
+          savePrefs();
+          updateCloudStatusUI(true);
+          renderCalendar();
+          showCloudMessage(`已從 Google 雲端還原 ${state.events.length} 筆事項並更新畫面！`, false);
+        } else {
+          showCloudMessage('雲端檔案格式不符。', true);
+        }
+      } catch (err) {
+        showCloudMessage('雲端還原發生錯誤：' + err.message, true);
+      }
+    }
+
+    /**
+     * ============================================================================
+     * 視圖渲染控制 (日 / 週 / 月)
+     * ============================================================================
+     */
+    function renderCalendar() {
+      updateHeader();
+      updateViewTabs();
+      const container = document.getElementById('calendar-container');
+      container.innerHTML = '';
+
+      if (state.view === 'day') {
+        renderDayView(container);
+      } else if (state.view === 'week') {
+        renderWeekView(container);
+      } else if (state.view === 'month') {
+        renderMonthView(container);
+      }
+    }
+
+    function updateHeader() {
+      const y = state.currentDate.getFullYear();
+      const m = state.currentDate.getMonth() + 1;
+      const d = state.currentDate.getDate();
+      const dateStr = formatDateStr(state.currentDate);
+      const { dailyScore, hasTodos } = calculateDayScore(dateStr);
+
+      const labelEl = document.getElementById('header-date-label');
+      const scoreEl = document.getElementById('header-day-score');
+
+      if (state.view === 'day') {
+        const weekday = WEEKDAYS_ZH[state.currentDate.getDay()];
+        labelEl.textContent = `${y}年${m}月${d}日 (週${weekday})`;
+        scoreEl.classList.remove('hidden');
+        scoreEl.textContent = `${dailyScore}分`;
+        // 更新 8：無待辦事項顯示淺灰色，有待辦顯示紅色
+        if (hasTodos) {
+          scoreEl.className = 'text-red-600 font-bold text-sm sm:text-lg px-2 py-0.5 rounded-lg bg-red-50 border border-red-200 whitespace-nowrap';
+        } else {
+          scoreEl.className = 'text-gray-400 font-bold text-sm sm:text-lg px-2 py-0.5 rounded-lg bg-gray-100/70 border border-gray-200 whitespace-nowrap';
+        }
+      } else if (state.view === 'week') {
+        const startOfWeek = getStartOfWeek(state.currentDate);
+        const endOfWeek = new Date(startOfWeek);
+        endOfWeek.setDate(startOfWeek.getDate() + 6);
+        labelEl.textContent = `${startOfWeek.getFullYear()}年${startOfWeek.getMonth() + 1}月${startOfWeek.getDate()}日 – ${endOfWeek.getMonth() + 1}月${endOfWeek.getDate()}日`;
+        scoreEl.classList.add('hidden');
+      } else {
+        labelEl.textContent = `${y}年${m}月`;
+        scoreEl.classList.add('hidden');
+      }
+    }
+
+    function updateViewTabs() {
+      document.querySelectorAll('.view-tab').forEach(btn => {
+        if (btn.dataset.view === state.view) {
+          btn.style.backgroundColor = 'var(--bg-surface)';
+          btn.style.color = 'var(--accent-primary)';
+          btn.classList.add('shadow-xs', 'font-semibold');
+        } else {
+          btn.style.backgroundColor = 'transparent';
+          btn.style.color = 'var(--text-muted)';
+          btn.classList.remove('shadow-xs', 'font-semibold');
+        }
+      });
+    }
+
+    function getStartOfWeek(date) {
+      const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+      const day = d.getDay();
+      d.setDate(d.getDate() - day);
+      return d;
+    }
+
+    /**
+     * ============================================================================
+     * 1. 「日」視圖：三欄並排對照（最左時間線 | 中間待辦事項 | 最右「現實」欄）
+     * ============================================================================
+     */
+    function renderDayView(container) {
+      const dateStr = formatDateStr(state.currentDate);
+      const { dailyScore, hasTodos, itemResults } = calculateDayScore(dateStr);
+      const dayRealities = getEventsForDate(dateStr, 'reality');
+      const dayScoreClass = hasTodos ? 'text-red-600' : 'text-gray-400';
+
+      // 三欄標頭
+      const colHeader = document.createElement('div');
+      colHeader.className = 'grid grid-cols-[58px_1fr_1fr] sm:grid-cols-[80px_1fr_1fr] border-b z-20 shadow-2xs';
+      colHeader.style.borderColor = 'var(--border-main)';
+      colHeader.innerHTML = `
+        <div class="p-2 sm:p-3 border-r flex flex-col items-center justify-center" style="background-color: var(--bg-subtle); border-color: var(--border-main);">
+          <span class="text-[11px] font-medium" style="color: var(--text-muted);">時間軸</span>
+        </div>
+        <div class="p-2 sm:p-3 border-r flex items-center justify-between" style="background-color: var(--bg-todo-col); border-color: var(--border-main);">
+          <div class="flex items-center gap-1.5 sm:gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-blue-600 shrink-0"></span>
+            <span class="font-semibold text-xs sm:text-base">待辦事項</span>
+            <span class="text-xs hidden sm:inline" style="color: var(--text-muted);">(${itemResults.length} 項)</span>
+          </div>
+          <div class="flex items-center gap-1">
+            <span class="text-[11px] sm:text-xs hidden xs:inline" style="color: var(--text-muted);">日均分:</span>
+            <span class="${dayScoreClass} font-bold text-xs sm:text-base">${dailyScore}分</span>
+          </div>
+        </div>
+        <div class="p-2 sm:p-3 flex items-center justify-between" style="background-color: var(--bg-reality-header);">
+          <div class="flex items-center gap-1.5 sm:gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-amber-500 shrink-0"></span>
+            <span class="font-semibold text-xs sm:text-base">現實</span>
+            <span class="text-xs hidden sm:inline" style="color: var(--text-muted);">(${dayRealities.length} 項)</span>
+          </div>
+          <span class="text-[10px] sm:text-[11px] px-1.5 py-0.5 rounded-full font-medium bg-amber-200/80 text-amber-950 hidden md:inline">實際執行紀錄</span>
+        </div>
+      `;
+      container.appendChild(colHeader);
+
+      // 可捲動的 24 小時三欄網格
+      const scrollArea = document.createElement('div');
+      scrollArea.className = 'flex-1 overflow-y-auto relative';
+
+      const gridBody = document.createElement('div');
+      gridBody.className = 'grid grid-cols-[58px_1fr_1fr] sm:grid-cols-[80px_1fr_1fr] relative';
+      gridBody.style.height = '1440px';
+
+      // 左欄：時間軸
+      const timeCol = document.createElement('div');
+      timeCol.className = 'border-r relative select-none';
+      timeCol.style.backgroundColor = 'var(--bg-subtle)';
+      timeCol.style.borderColor = 'var(--border-main)';
+      for (let h = 0; h < 24; h++) {
+        const label = document.createElement('div');
+        label.className = 'h-[60px] pr-1.5 sm:pr-2 text-right text-[10px] sm:text-xs relative';
+        label.style.color = 'var(--text-muted)';
+        label.innerHTML = `<span class="-top-2 relative">${String(h).padStart(2, '0')}:00</span>`;
+        timeCol.appendChild(label);
+      }
+
+      // 中欄：待辦事項
+      const todoCol = document.createElement('div');
+      todoCol.className = 'border-r relative time-grid-bg cursor-pointer';
+      todoCol.style.borderColor = 'var(--border-main)';
+      todoCol.title = '點擊空白時段新增「待辦事項」';
+      todoCol.addEventListener('click', (e) => {
+        if (e.target !== todoCol) return;
+        const rect = todoCol.getBoundingClientRect();
+        const offsetY = e.clientY - rect.top;
+        const clickedHour = Math.min(23, Math.max(0, Math.floor(offsetY / 60)));
+        openCreateModal('todo', dateStr, clickedHour);
+      });
+
+      // 右欄：「現實」欄 (背景色明顯區隔)
+      const realityCol = document.createElement('div');
+      realityCol.className = 'relative reality-grid-bg cursor-pointer';
+      realityCol.title = '點擊空白時段新增「現實」紀錄';
+      realityCol.addEventListener('click', (e) => {
+        if (e.target !== realityCol) return;
+        const rect = realityCol.getBoundingClientRect();
+        const offsetY = e.clientY - rect.top;
+        const clickedHour = Math.min(23, Math.max(0, Math.floor(offsetY / 60)));
+        openCreateModal('reality', dateStr, clickedHour);
+      });
+
+      // 渲染待辦事項卡片 (帶 0-10 分徽章與自訂顏色)
+      const todoLayout = layoutOverlappingEvents(itemResults.map(r => ({ ...r.todo, _scoreResult: r })));
+      todoLayout.forEach(item => {
+        const res = item._scoreResult;
+        const cardColor = item.color || '#2563eb';
+        const card = createEventCardElement(item, {
+          accentColor: cardColor,
+          badgeText: `${res.score}/10分`,
+          badgeClass: res.score >= 8
+            ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+            : res.score >= 5
+              ? 'bg-amber-100 text-amber-800 border-amber-300'
+              : 'bg-red-100 text-red-700 border-red-300',
+          onScoreClick: (e) => {
+            e.stopPropagation();
+            showScoreBreakdownModal(res);
+          }
+        });
+        todoCol.appendChild(card);
+      });
+
+      // 渲染現實事項卡片
+      const realityLayout = layoutOverlappingEvents(dayRealities);
+      realityLayout.forEach(item => {
+        const cardColor = item.color || '#d97706';
+        const card = createEventCardElement(item, {
+          accentColor: cardColor,
+          badgeText: '現實',
+          badgeClass: 'bg-amber-200 text-amber-950 border-amber-300'
+        });
+        realityCol.appendChild(card);
+      });
+
+      // 今日紅線時間指示器
+      if (dateStr === formatDateStr(new Date())) {
+        const now = new Date();
+        const topPx = now.getHours() * 60 + now.getMinutes();
+        const line = document.createElement('div');
+        line.className = 'absolute left-0 right-0 border-t-2 border-red-500 z-10 pointer-events-none flex items-center';
+        line.style.top = `${topPx}px`;
+        line.innerHTML = `<span class="w-2.5 h-2.5 rounded-full bg-red-500 -ml-1.5"></span>`;
+        todoCol.appendChild(line.cloneNode(true));
+        realityCol.appendChild(line);
+      }
+
+      gridBody.appendChild(timeCol);
+      gridBody.appendChild(todoCol);
+      gridBody.appendChild(realityCol);
+      scrollArea.appendChild(gridBody);
+      container.appendChild(scrollArea);
+
+      setTimeout(() => {
+        scrollArea.scrollTop = 7 * 60;
+      }, 0);
+    }
+
+    function layoutOverlappingEvents(events) {
+      const sorted = [...events].sort((a, b) => timeToMinutes(a.startTime) - timeToMinutes(b.startTime));
+      const columns = [];
+      sorted.forEach(evt => {
+        const start = timeToMinutes(evt.startTime);
+        let placed = false;
+        for (let i = 0; i < columns.length; i++) {
+          const lastInCol = columns[i][columns[i].length - 1];
+          if (timeToMinutes(lastInCol.endTime) <= start) {
+            columns[i].push(evt);
+            evt._colIndex = i;
+            placed = true;
+            break;
+          }
+        }
+        if (!placed) {
+          evt._colIndex = columns.length;
+          columns.push([evt]);
+        }
+      });
+      const totalCols = Math.max(1, columns.length);
+      return sorted.map(evt => ({ ...evt, _totalCols: totalCols }));
+    }
+
+    function createEventCardElement(evt, options) {
+      const startMin = timeToMinutes(evt.startTime);
+      const endMin = Math.max(startMin + 22, timeToMinutes(evt.endTime));
+      const topPx = startMin;
+      const heightPx = endMin - startMin;
+
+      const widthPct = 100 / evt._totalCols;
+      const leftPct = evt._colIndex * widthPct;
+
+      const card = document.createElement('div');
+      card.className = 'absolute rounded-lg px-2 py-1 shadow-xs transition overflow-hidden flex flex-col justify-between cursor-pointer z-10 border-l-4 hover:brightness-95';
+      card.style.top = `${topPx}px`;
+      card.style.height = `${heightPx}px`;
+      card.style.left = `calc(${leftPct}% + 2px)`;
+      card.style.width = `calc(${widthPct}% - 4px)`;
+      card.style.backgroundColor = `${options.accentColor}22`;
+      card.style.borderColor = options.accentColor;
+
+      const repeatIcon = evt.repeat && evt.repeat !== 'none' ? '↻ ' : '';
+      const alarmIcon = evt.reminder && evt.reminder.enabled ? '🔔 ' : '';
+
+      const topLine = document.createElement('div');
+      topLine.className = 'flex items-start justify-between gap-1';
+
+      const titleEl = document.createElement('span');
+      titleEl.className = 'text-xs font-semibold truncate';
+      titleEl.textContent = `${repeatIcon}${alarmIcon}${evt.title}`;
+      topLine.appendChild(titleEl);
+
+      if (options.badgeText) {
+        const badge = document.createElement('span');
+        badge.className = `text-[10px] font-bold px-1.5 py-0.2 rounded border shrink-0 ${options.badgeClass}`;
+        badge.textContent = options.badgeText;
+        if (options.onScoreClick) {
+          badge.title = '點擊查看四維度評分明細';
+          badge.addEventListener('click', options.onScoreClick);
+        }
+        topLine.appendChild(badge);
+      }
+
+      card.appendChild(topLine);
+
+      if (heightPx >= 36) {
+        const timeEl = document.createElement('div');
+        timeEl.className = 'text-[10px] sm:text-[11px] opacity-80 truncate';
+        timeEl.textContent = `${evt.startTime} - ${evt.endTime}`;
+        card.appendChild(timeEl);
+      }
+
+      card.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openEditModal(evt.sourceEvent || evt, evt.occurrenceDate);
+      });
+
+      return card;
+    }
+
+    /**
+     * ============================================================================
+     * 2. 「週」視圖：7 天總覽，日期數字旁顯示每日評分 (有待辦紅色、無待辦淺灰色)
+     * ============================================================================
+     */
+    function renderWeekView(container) {
+      const startOfWeek = getStartOfWeek(state.currentDate);
+      const todayStr = formatDateStr(new Date());
+
+      const headerRow = document.createElement('div');
+      headerRow.className = 'grid grid-cols-[54px_repeat(7,1fr)] border-b z-20';
+      headerRow.style.backgroundColor = 'var(--bg-header)';
+      headerRow.style.borderColor = 'var(--border-main)';
+      headerRow.innerHTML = `<div class="p-2 border-r text-center text-xs flex items-center justify-center" style="border-color: var(--border-main); color: var(--text-muted);">時間</div>`;
+
+      const weekDates = [];
+      for (let i = 0; i < 7; i++) {
+        const d = new Date(startOfWeek);
+        d.setDate(startOfWeek.getDate() + i);
+        const dStr = formatDateStr(d);
+        weekDates.push(dStr);
+        const { dailyScore, hasTodos } = calculateDayScore(dStr);
+        const isToday = dStr === todayStr;
+        const scoreColorClass = hasTodos ? 'text-red-600' : 'text-gray-400';
+
+        const cell = document.createElement('div');
+        cell.className = 'py-2 px-1 border-r last:border-r-0 flex flex-col items-center justify-center cursor-pointer hover:opacity-80 transition';
+        cell.style.borderColor = 'var(--border-main)';
+        cell.title = '點擊切換至該日的「日」三欄對照視圖';
+        cell.innerHTML = `
+          <span class="text-xs font-medium ${isToday ? 'text-blue-500' : ''}" style="${isToday ? '' : 'color: var(--text-muted);'}">週${WEEKDAYS_ZH[d.getDay()]}</span>
+          <div class="mt-1 flex items-center gap-1 flex-wrap justify-center">
+            <span class="w-7 h-7 flex items-center justify-center rounded-full text-sm font-semibold ${isToday ? 'bg-blue-600 text-white' : ''}">
+              ${d.getDate()}
+            </span>
+            <span class="${scoreColorClass} font-bold text-xs sm:text-sm">${dailyScore}分</span>
+          </div>
+        `;
+        cell.addEventListener('click', () => {
+          state.currentDate = parseDateStr(dStr);
+          state.view = 'day';
+          renderCalendar();
+        });
+        headerRow.appendChild(cell);
+      }
+      container.appendChild(headerRow);
+
+      const scrollArea = document.createElement('div');
+      scrollArea.className = 'flex-1 overflow-y-auto';
+
+      const gridBody = document.createElement('div');
+      gridBody.className = 'grid grid-cols-[54px_repeat(7,1fr)] relative';
+      gridBody.style.height = '1440px';
+
+      const timeCol = document.createElement('div');
+      timeCol.className = 'border-r select-none';
+      timeCol.style.backgroundColor = 'var(--bg-subtle)';
+      timeCol.style.borderColor = 'var(--border-main)';
+      for (let h = 0; h < 24; h++) {
+        const label = document.createElement('div');
+        label.className = 'h-[60px] pr-1.5 text-right text-[10px] sm:text-xs relative';
+        label.style.color = 'var(--text-muted)';
+        label.innerHTML = `<span class="-top-2 relative">${String(h).padStart(2, '0')}:00</span>`;
+        timeCol.appendChild(label);
+      }
+      gridBody.appendChild(timeCol);
+
+      weekDates.forEach(dStr => {
+        const col = document.createElement('div');
+        col.className = 'border-r last:border-r-0 relative time-grid-bg cursor-pointer';
+        col.style.borderColor = 'var(--border-main)';
+        col.addEventListener('click', (e) => {
+          if (e.target !== col) return;
+          const rect = col.getBoundingClientRect();
+          const clickedHour = Math.min(23, Math.max(0, Math.floor((e.clientY - rect.top) / 60)));
+          openCreateModal('todo', dStr, clickedHour);
+        });
+
+        const dayTodos = getEventsForDate(dStr, 'todo');
+        dayTodos.forEach(todo => {
+          const startMin = timeToMinutes(todo.startTime);
+          const endMin = Math.max(startMin + 24, timeToMinutes(todo.endTime));
+          const cardColor = todo.color || '#2563eb';
+          const pill = document.createElement('div');
+          pill.className = 'absolute left-0.5 right-0.5 rounded px-1 py-0.5 text-[11px] font-medium truncate cursor-pointer shadow-2xs border-l-2';
+          pill.style.top = `${startMin}px`;
+          pill.style.height = `${endMin - startMin}px`;
+          pill.style.backgroundColor = `${cardColor}26`;
+          pill.style.borderColor = cardColor;
+          pill.textContent = todo.title;
+          pill.title = `${todo.title} (${todo.startTime}-${todo.endTime})`;
+          pill.addEventListener('click', (e) => {
+            e.stopPropagation();
+            openEditModal(todo.sourceEvent || todo, dStr);
+          });
+          col.appendChild(pill);
+        });
+
+        gridBody.appendChild(col);
+      });
+
+      scrollArea.appendChild(gridBody);
+      container.appendChild(scrollArea);
+
+      setTimeout(() => {
+        scrollArea.scrollTop = 7 * 60;
+      }, 0);
+    }
+
+    /**
+     * ============================================================================
+     * 3. 「月」視圖：
+     *    - 更新 3：分數只顯示純數字，不顯示「分」
+     *    - 更新 5：待辦事項不顯示時間，直接顯示事項名稱
+     *    - 更新 7：事項與邊框的邊界縮至 1px，字體縮小確保容納至少 11 個半形字元
+     *    - 更新 8：無待辦事項日子分數以淺灰色顯示，有待辦以紅色顯示
+     * ============================================================================
+     */
+    function renderMonthView(container) {
+      const year = state.currentDate.getFullYear();
+      const month = state.currentDate.getMonth();
+      const todayStr = formatDateStr(new Date());
+
+      const weekdayHeader = document.createElement('div');
+      weekdayHeader.className = 'grid grid-cols-7 border-b';
+      weekdayHeader.style.backgroundColor = 'var(--bg-subtle)';
+      weekdayHeader.style.borderColor = 'var(--border-main)';
+      WEEKDAYS_ZH.forEach(w => {
+        const cell = document.createElement('div');
+        cell.className = 'py-1.5 text-center text-xs font-semibold border-r last:border-r-0';
+        cell.style.borderColor = 'var(--border-main)';
+        cell.style.color = 'var(--text-muted)';
+        cell.textContent = `週${w}`;
+        weekdayHeader.appendChild(cell);
+      });
+      container.appendChild(weekdayHeader);
+
+      const firstDayOfMonth = new Date(year, month, 1);
+      const startOffset = firstDayOfMonth.getDay();
+      const startDate = new Date(year, month, 1 - startOffset);
+
+      const grid = document.createElement('div');
+      grid.className = 'flex-1 grid grid-cols-7 grid-rows-6 overflow-hidden';
+
+      for (let i = 0; i < 42; i++) {
+        const cellDate = new Date(startDate);
+        cellDate.setDate(startDate.getDate() + i);
+        const dStr = formatDateStr(cellDate);
+        const isCurrentMonth = cellDate.getMonth() === month;
+        const isToday = dStr === todayStr;
+
+        const { dailyScore, hasTodos } = calculateDayScore(dStr);
+        const dayTodos = getEventsForDate(dStr, 'todo');
+        const scoreColorClass = hasTodos ? 'text-red-600' : 'text-gray-400';
+
+        const cell = document.createElement('div');
+        cell.className = 'month-cell-tight border-r border-b flex flex-col overflow-hidden transition cursor-pointer hover:opacity-90';
+        cell.style.borderColor = 'var(--border-main)';
+        cell.style.backgroundColor = isCurrentMonth ? 'var(--bg-surface)' : 'var(--bg-subtle)';
+
+        // 頂部日期數字 + 純數字分數 (不顯示「分」字)
+        const topRow = document.createElement('div');
+        topRow.className = 'flex items-center justify-between px-[1px]';
+        topRow.innerHTML = `
+          <div class="flex items-center gap-0.5 sm:gap-1">
+            <span class="w-4 h-4 sm:w-6 sm:h-6 flex items-center justify-center rounded-full text-[10px] sm:text-xs font-medium ${isToday ? 'bg-blue-600 text-white font-bold' : ''}" style="${!isToday && !isCurrentMonth ? 'color: var(--text-muted); opacity: 0.6;' : ''}">
+              ${cellDate.getDate()}
+            </span>
+            <span class="${scoreColorClass} font-bold text-[10px] sm:text-xs">${dailyScore}</span>
+          </div>
+        `;
+        cell.appendChild(topRow);
+
+        // 待辦事項清單：1px 邊界、縮小字體、純事項名稱（無時間）
+        const list = document.createElement('div');
+        list.className = 'flex-1 flex flex-col overflow-hidden w-full';
+        dayTodos.slice(0, 4).forEach(todo => {
+          const pill = document.createElement('div');
+          pill.className = 'month-todo-pill rounded-[2px] text-white font-medium truncate w-full transition hover:brightness-95';
+          pill.style.backgroundColor = todo.color || '#2563eb';
+          pill.textContent = todo.title;
+          pill.title = todo.title;
+          pill.addEventListener('click', (e) => {
+            e.stopPropagation();
+            openEditModal(todo.sourceEvent || todo, dStr);
+          });
+          list.appendChild(pill);
+        });
+
+        if (dayTodos.length > 4) {
+          const more = document.createElement('div');
+          more.className = 'text-[9px] leading-none pl-[1px] font-medium truncate';
+          more.style.color = 'var(--text-muted)';
+          more.textContent = `+${dayTodos.length - 4}項`;
+          list.appendChild(more);
+        }
+
+        cell.appendChild(list);
+
+        cell.addEventListener('click', () => {
+          state.currentDate = parseDateStr(dStr);
+          state.view = 'day';
+          renderCalendar();
+        });
+
+        grid.appendChild(cell);
+      }
+
+      container.appendChild(grid);
+    }
+
+    /**
+     * ============================================================================
+     * 新增 / 修改 事項 Modal 互動控制
+     * ============================================================================
+     */
+    function selectColorSwatch(hexColor) {
+      const normalized = (hexColor || '#2563eb').toLowerCase();
+      document.getElementById('event-color').value = normalized;
+      document.querySelectorAll('.color-swatch').forEach(btn => {
+        if (btn.dataset.color.toLowerCase() === normalized) {
+          btn.classList.add('ring-2', 'ring-offset-2', 'ring-gray-500', 'scale-110');
+        } else {
+          btn.classList.remove('ring-2', 'ring-offset-2', 'ring-gray-500', 'scale-110');
+        }
+      });
+    }
+
+    function updateRepeatUI() {
+      const repeatVal = document.getElementById('event-repeat').value;
+      const customBox = document.getElementById('custom-repeat-box');
+      if (repeatVal === 'custom') {
+        customBox.classList.remove('hidden');
+      } else {
+        customBox.classList.add('hidden');
+      }
+    }
+
+    function openCreateModal(type = 'todo', dateStr = null, startHour = 9) {
+      const modal = document.getElementById('event-modal');
+      document.getElementById('modal-title').textContent = type === 'todo' ? '新增待辦事項' : '新增「現實」實際執行紀錄';
+      document.getElementById('event-id').value = '';
+      document.getElementById('event-occurrence-date').value = '';
+      document.querySelector(`input[name="event-type"][value="${type}"]`).checked = true;
+      document.getElementById('event-name').value = '';
+      document.getElementById('event-date').value = dateStr || formatDateStr(state.currentDate);
+
+      const sH = String(startHour).padStart(2, '0');
+      const eH = String(Math.min(23, startHour + 1)).padStart(2, '0');
+      document.getElementById('event-start').value = `${sH}:00`;
+      document.getElementById('event-end').value = startHour === 23 ? '23:59' : `${eH}:00`;
+
+      selectColorSwatch(type === 'todo' ? '#2563eb' : '#d97706');
+      document.getElementById('event-repeat').value = 'none';
+      document.getElementById('event-repeat-interval').value = 2;
+      document.getElementById('event-repeat-unit').value = 'days';
+      updateRepeatUI();
+
+      document.getElementById('repeat-edit-scope-box').classList.add('hidden');
+      document.getElementById('event-reminder-enabled').checked = false;
+      document.getElementById('event-reminder-lead').value = '5';
+
+      document.getElementById('btn-delete-event').classList.add('hidden');
+      document.getElementById('btn-skip-occurrence').classList.add('hidden');
+      document.getElementById('form-error').classList.add('hidden');
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      setTimeout(() => document.getElementById('event-name').focus(), 50);
+    }
+
+    function openEditModal(evt, occurrenceDate = null) {
+      const modal = document.getElementById('event-modal');
+      const isRepeating = evt.repeat && evt.repeat !== 'none';
+      document.getElementById('modal-title').textContent = '編輯事項';
+      document.getElementById('event-id').value = evt.id;
+      document.getElementById('event-occurrence-date').value = occurrenceDate || evt.date;
+      document.querySelector(`input[name="event-type"][value="${evt.type}"]`).checked = true;
+      document.getElementById('event-name').value = evt.title;
+      document.getElementById('event-date').value = evt.date;
+      document.getElementById('event-start').value = evt.startTime;
+      document.getElementById('event-end').value = evt.endTime;
+
+      selectColorSwatch(evt.color || (evt.type === 'todo' ? '#2563eb' : '#d97706'));
+      document.getElementById('event-repeat').value = evt.repeat || 'none';
+      document.getElementById('event-repeat-interval').value = evt.repeatInterval || 2;
+      document.getElementById('event-repeat-unit').value = evt.repeatUnit || 'days';
+      updateRepeatUI();
+
+      if (isRepeating && occurrenceDate) {
+        document.getElementById('repeat-edit-scope-box').classList.remove('hidden');
+        document.querySelector('input[name="edit-scope"][value="series"]').checked = true;
+        document.getElementById('btn-delete-event').textContent = '刪除整個系列';
+        document.getElementById('btn-skip-occurrence').classList.remove('hidden');
+      } else {
+        document.getElementById('repeat-edit-scope-box').classList.add('hidden');
+        document.getElementById('btn-delete-event').textContent = '刪除事項';
+        document.getElementById('btn-skip-occurrence').classList.add('hidden');
+      }
+
+      document.getElementById('event-reminder-enabled').checked = Boolean(evt.reminder && evt.reminder.enabled);
+      document.getElementById('event-reminder-lead').value = String((evt.reminder && evt.reminder.leadMinutes) ?? 5);
+
+      document.getElementById('btn-delete-event').classList.remove('hidden');
+      document.getElementById('form-error').classList.add('hidden');
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeEventModal() {
+      const modal = document.getElementById('event-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function showScoreBreakdownModal(res) {
+      const modal = document.getElementById('info-modal');
+      document.getElementById('info-modal-title').textContent = `單項評分明細：${res.todo.title}`;
+      const body = document.getElementById('info-modal-body');
+
+      if (!res.matchedReality) {
+        body.innerHTML = `
+          <div class="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-800">
+            <div class="font-bold text-base mb-1">得分：0 / 10 分</div>
+            <p class="text-xs">${escapeHtml(res.reason)}。必須在同一天的「現實」欄中有完全同名事項才會開始計分。</p>
+          </div>
+          <div class="text-xs space-y-1 pt-2" style="color: var(--text-muted);">
+            <div><strong>待辦時間：</strong>${res.todo.startTime} - ${res.todo.endTime}</div>
+          </div>
+        `;
+      } else {
+        const b = res.breakdown;
+        body.innerHTML = `
+          <div class="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-950 flex items-center justify-between">
+            <div>
+              <div class="text-xs text-blue-700 font-medium">此待辦事項最終得分</div>
+              <div class="text-2xl font-bold text-blue-700">${res.score} <span class="text-sm font-normal">/ 10 分</span></div>
+            </div>
+            <div class="text-right text-xs text-blue-800">
+              <div>待辦：${res.todo.startTime} - ${res.todo.endTime}</div>
+              <div>現實：${res.matchedReality.startTime} - ${res.matchedReality.endTime}</div>
+            </div>
+          </div>
+          <div class="space-y-2 pt-1">
+            <div class="flex justify-between items-center p-2 rounded-lg" style="background-color: var(--bg-subtle);">
+              <span>1. 事項名稱一致 (50%)</span>
+              <span class="font-bold text-emerald-600">+${b.name} 分</span>
+            </div>
+            <div class="flex justify-between items-center p-2 rounded-lg" style="background-color: var(--bg-subtle);">
+              <span>2. 開始時間一致 (10%)</span>
+              <span class="font-bold ${b.start ? 'text-emerald-600' : 'text-gray-400'}">+${b.start} 分</span>
+            </div>
+            <div class="flex justify-between items-center p-2 rounded-lg" style="background-color: var(--bg-subtle);">
+              <span>3. 結束時間一致 (10%)</span>
+              <span class="font-bold ${b.end ? 'text-emerald-600' : 'text-gray-400'}">+${b.end} 分</span>
+            </div>
+            <div class="flex justify-between items-center p-2 rounded-lg" style="background-color: var(--bg-subtle);">
+              <span>4. 整體時長一致 (30%)</span>
+              <span class="font-bold ${b.duration ? 'text-emerald-600' : 'text-gray-400'}">+${b.duration} 分</span>
+            </div>
+          </div>
+        `;
+      }
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function showRulesInfoModal() {
+      const modal = document.getElementById('info-modal');
+      document.getElementById('info-modal-title').textContent = '評分計算規則與本機備份';
+      document.getElementById('info-modal-body').innerHTML = `
+        <p class="leading-relaxed">
+          在<strong>「日」視圖</strong>中，中間為<strong>待辦事項</strong>，右側為<strong>現實</strong>（實際做了的事情）。系統會自動比對同一天的兩邊紀錄：
+        </p>
+        <div class="p-3.5 rounded-xl border space-y-1.5 text-xs" style="background-color: var(--bg-subtle); border-color: var(--border-main);">
+          <div class="font-semibold text-sm mb-1">一、單件待辦事項評分（滿分 10 分）</div>
+          <div>前提：同一天的「現實」欄中存在<strong>名稱完全相同</strong>的事項（否則為 0 分）。</div>
+          <ul class="list-disc pl-5 space-y-1 pt-1">
+            <li><strong>事項名稱一樣（50%）</strong>：獲得 <strong>5 分</strong></li>
+            <li><strong>開始時間一樣（10%）</strong>：獲得 <strong>1 分</strong></li>
+            <li><strong>結束時間一樣（10%）</strong>：獲得 <strong>1 分</strong></li>
+            <li><strong>整體時長一樣（30%）</strong>：獲得 <strong>3 分</strong></li>
+          </ul>
+          <div class="pt-1" style="color: var(--text-muted);">範例：名稱相同且開始時間相同，但結束時間與時長不同，得分為 5 + 1 = <strong>6 分</strong>。</div>
+        </div>
+        <div class="p-3.5 rounded-xl border space-y-1.5 text-xs" style="background-color: var(--bg-subtle); border-color: var(--border-main);">
+          <div class="font-semibold text-sm mb-1">二、每日整體分數</div>
+          <div>將當日所有待辦事項的分數相加後取平均值，並<strong>向下取整</strong>為整數。若當日未設定待辦事項或未輸入任何「現實」紀錄，該天為 <strong>0 分</strong>（無待辦日子的分數以淺灰色顯示）。</div>
+        </div>
+      `;
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function openSettingsModal() {
+      document.getElementById('pref-startup-view').value = prefs.startupView;
+      document.getElementById('gdrive-client-id').value = prefs.googleClientId || '';
+      updateThemeChoiceButtons(prefs.theme);
+      updateCloudStatusUI(Boolean(gdriveToken));
+      document.getElementById('gdrive-msg').classList.add('hidden');
+
+      const modal = document.getElementById('settings-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function updateThemeChoiceButtons(activeTheme) {
+      document.querySelectorAll('.theme-choice-btn').forEach(btn => {
+        if (btn.dataset.themeChoice === activeTheme) {
+          btn.classList.add('ring-2', 'ring-blue-500', 'font-bold');
+        } else {
+          btn.classList.remove('ring-2', 'ring-blue-500', 'font-bold');
+        }
+      });
+    }
+
+    /**
+     * ============================================================================
+     * 事件綁定與初始化
+     * ============================================================================
+     */
+    function bindEvents() {
+      document.getElementById('btn-today').addEventListener('click', () => {
+        state.currentDate = new Date();
+        renderCalendar();
+      });
+
+      document.getElementById('btn-prev').addEventListener('click', () => {
+        const d = new Date(state.currentDate);
+        if (state.view === 'day') d.setDate(d.getDate() - 1);
+        else if (state.view === 'week') d.setDate(d.getDate() - 7);
+        else d.setMonth(d.getMonth() - 1);
+        state.currentDate = d;
+        renderCalendar();
+      });
+
+      document.getElementById('btn-next').addEventListener('click', () => {
+        const d = new Date(state.currentDate);
+        if (state.view === 'day') d.setDate(d.getDate() + 1);
+        else if (state.view === 'week') d.setDate(d.getDate() + 7);
+        else d.setMonth(d.getMonth() + 1);
+        state.currentDate = d;
+        renderCalendar();
+      });
+
+      document.querySelectorAll('.view-tab').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.view = btn.dataset.view;
+          renderCalendar();
+        });
+      });
+
+      document.getElementById('btn-add-todo').addEventListener('click', () => openCreateModal('todo'));
+      document.getElementById('btn-add-reality').addEventListener('click', () => openCreateModal('reality'));
+
+      // 頂部快速切換主題
+      document.getElementById('quick-theme-select').addEventListener('change', (e) => {
+        applyTheme(e.target.value);
+        savePrefs();
+        renderCalendar();
+      });
+
+      // Modal 關閉
+      document.getElementById('modal-close').addEventListener('click', closeEventModal);
+      document.getElementById('btn-cancel-modal').addEventListener('click', closeEventModal);
+      document.getElementById('event-modal').addEventListener('click', (e) => {
+        if (e.target.id === 'event-modal') closeEventModal();
+      });
+
+      // 顏色色票選擇
+      document.querySelectorAll('.color-swatch').forEach(btn => {
+        btn.addEventListener('click', () => selectColorSwatch(btn.dataset.color));
+      });
+      document.getElementById('event-color').addEventListener('input', (e) => {
+        selectColorSwatch(e.target.value);
+      });
+
+      // 重複頻率下拉變化
+      document.getElementById('event-repeat').addEventListener('change', updateRepeatUI);
+
+      // 提醒鬧鐘勾選時主動詢問瀏覽器通知權限
+      document.getElementById('event-reminder-enabled').addEventListener('change', (e) => {
+        if (e.target.checked && 'Notification' in window && Notification.permission === 'default') {
+          Notification.requestPermission();
+        }
+      });
+
+      // 表單送出：新增或修改事項
+      document.getElementById('event-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const id = document.getElementById('event-id').value;
+        const occurrenceDate = document.getElementById('event-occurrence-date').value;
+        const type = document.querySelector('input[name="event-type"]:checked').value;
+        const title = document.getElementById('event-name').value.trim();
+        const date = document.getElementById('event-date').value;
+        const startTime = document.getElementById('event-start').value;
+        const endTime = document.getElementById('event-end').value;
+        const color = document.getElementById('event-color').value || '#2563eb';
+        const repeat = document.getElementById('event-repeat').value;
+        const repeatInterval = Math.max(1, Number(document.getElementById('event-repeat-interval').value) || 1);
+        const repeatUnit = document.getElementById('event-repeat-unit').value;
+        const reminder = {
+          enabled: document.getElementById('event-reminder-enabled').checked,
+          leadMinutes: Number(document.getElementById('event-reminder-lead').value) || 0
+        };
+
+        const errEl = document.getElementById('form-error');
+        if (!title) {
+          errEl.textContent = '請輸入事項名稱。';
+          errEl.classList.remove('hidden');
+          return;
+        }
+        if (timeToMinutes(endTime) <= timeToMinutes(startTime)) {
+          errEl.textContent = '結束時間必須晚於開始時間。';
+          errEl.classList.remove('hidden');
+          return;
+        }
+
+        if (id) {
+          const idx = state.events.findIndex(item => item.id === id);
+          if (idx !== -1) {
+            const existing = state.events[idx];
+            const isRepeating = existing.repeat && existing.repeat !== 'none';
+            const scopeEl = document.querySelector('input[name="edit-scope"]:checked');
+            const editScope = (isRepeating && occurrenceDate && scopeEl) ? scopeEl.value : 'series';
+
+            if (editScope === 'single') {
+              // 僅修改此單次日期：將此日加入原系列 excludedDates，並建立獨立單次事項
+              const excluded = Array.isArray(existing.excludedDates) ? [...existing.excludedDates] : [];
+              if (!excluded.includes(occurrenceDate)) excluded.push(occurrenceDate);
+              state.events[idx] = { ...existing, excludedDates: excluded };
+
+              state.events.push({
+                id: generateId(),
+                type,
+                title,
+                date: occurrenceDate,
+                startTime,
+                endTime,
+                color,
+                repeat: 'none',
+                repeatInterval: 1,
+                repeatUnit: 'days',
+                excludedDates: [],
+                reminder
+              });
+            } else {
+              state.events[idx] = {
+                ...existing,
+                type,
+                title,
+                date,
+                startTime,
+                endTime,
+                color,
+                repeat,
+                repeatInterval,
+                repeatUnit,
+                reminder
+              };
+            }
+          }
+        } else {
+          state.events.push({
+            id: generateId(),
+            type,
+            title,
+            date,
+            startTime,
+            endTime,
+            color,
+            repeat,
+            repeatInterval,
+            repeatUnit,
+            excludedDates: [],
+            reminder
+          });
+        }
+
+        saveEvents();
+        closeEventModal();
+        renderCalendar();
+      });
+
+      // 刪除整個事項 / 系列
+      document.getElementById('btn-delete-event').addEventListener('click', () => {
+        const id = document.getElementById('event-id').value;
+        if (!id) return;
+        state.events = state.events.filter(item => item.id !== id);
+        saveEvents();
+        closeEventModal();
+        renderCalendar();
+      });
+
+      // 僅刪除此重複日實例
+      document.getElementById('btn-skip-occurrence').addEventListener('click', () => {
+        const id = document.getElementById('event-id').value;
+        const occurrenceDate = document.getElementById('event-occurrence-date').value;
+        const idx = state.events.findIndex(item => item.id === id);
+        if (idx !== -1 && occurrenceDate) {
+          const excluded = Array.isArray(state.events[idx].excludedDates) ? [...state.events[idx].excludedDates] : [];
+          if (!excluded.includes(occurrenceDate)) excluded.push(occurrenceDate);
+          state.events[idx] = { ...state.events[idx], excludedDates: excluded };
+          saveEvents();
+        }
+        closeEventModal();
+        renderCalendar();
+      });
+
+      // 雲端與設定 Modal
+      document.getElementById('btn-settings').addEventListener('click', openSettingsModal);
+      document.getElementById('settings-close').addEventListener('click', () => {
+        document.getElementById('settings-modal').classList.add('hidden');
+        document.getElementById('settings-modal').classList.remove('flex');
+      });
+
+      document.querySelectorAll('.theme-choice-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const chosen = btn.dataset.themeChoice;
+          applyTheme(chosen);
+          updateThemeChoiceButtons(chosen);
+          renderCalendar();
+        });
+      });
+
+      document.getElementById('btn-save-settings').addEventListener('click', () => {
+        prefs.startupView = document.getElementById('pref-startup-view').value;
+        prefs.googleClientId = document.getElementById('gdrive-client-id').value.trim();
+        savePrefs();
+        document.getElementById('settings-modal').classList.add('hidden');
+        document.getElementById('settings-modal').classList.remove('flex');
+      });
+
+      document.getElementById('btn-gdrive-connect').addEventListener('click', () => connectGoogleDrive());
+      document.getElementById('btn-gdrive-upload').addEventListener('click', () => uploadBackupToDrive());
+      document.getElementById('btn-gdrive-download').addEventListener('click', () => downloadBackupFromDrive());
+
+      document.getElementById('btn-request-notify').addEventListener('click', async () => {
+        if (!('Notification' in window)) {
+          showCloudMessage('此瀏覽器不支援系統桌面通知，仍會使用頁面頂部鬧鐘橫幅與提示音提醒。', true);
+          return;
+        }
+        const perm = await Notification.requestPermission();
+        if (perm === 'granted') {
+          showCloudMessage('已成功授權系統提醒通知！', false);
+        } else {
+          showCloudMessage('系統通知權限未開啟，將改以頁面內鬧鐘橫幅與音效提醒。', true);
+        }
+      });
+
+      // 說明與 JSON 匯出匯入 Modal
+      document.getElementById('btn-rules').addEventListener('click', showRulesInfoModal);
+      document.getElementById('info-modal-close').addEventListener('click', () => {
+        document.getElementById('info-modal').classList.add('hidden');
+        document.getElementById('info-modal').classList.remove('flex');
+      });
+      document.getElementById('info-modal-ok').addEventListener('click', () => {
+        document.getElementById('info-modal').classList.add('hidden');
+        document.getElementById('info-modal').classList.remove('flex');
+      });
+      document.getElementById('btn-reset-demo').addEventListener('click', () => {
+        seedDemoData();
+        state.currentDate = new Date();
+        renderCalendar();
+        document.getElementById('info-modal').classList.add('hidden');
+        document.getElementById('info-modal').classList.remove('flex');
+      });
+
+      document.getElementById('btn-export-json').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify({ prefs, events: state.events }, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `reality_calendar_${formatDateStr(new Date())}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+
+      document.getElementById('input-import-json').addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          try {
+            const parsed = JSON.parse(ev.target.result);
+            if (parsed && Array.isArray(parsed.events)) {
+              state.events = parsed.events;
+              saveEvents();
+              renderCalendar();
+              document.getElementById('info-modal').classList.add('hidden');
+              document.getElementById('info-modal').classList.remove('flex');
+            }
+          } catch (err) {
+            console.error('匯入 JSON 失敗:', err);
+          }
+        };
+        reader.readAsText(file);
+      });
+
+      // 關閉提醒鬧鐘橫幅
+      document.getElementById('btn-dismiss-alarm').addEventListener('click', () => {
+        document.getElementById('alarm-banner').classList.add('hidden');
+      });
+    }
+
+    window.onload = function () {
+      loadPrefs();
+      loadEvents();
+      bindEvents();
+      renderCalendar();
+      checkReminders();
+      setInterval(checkReminders, 15000);
+    };
+  </script>
+</body>
+</html>
